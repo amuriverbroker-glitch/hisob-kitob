@@ -16,11 +16,13 @@ const vaqt = v => v ? new Date(v).toLocaleString('ru-RU', { timeZone: 'Asia/Tash
 
 // Oddiy ro'yxat bo'limlari: [maydon, nomi, turi, majburiy]
 const JADVAL = {
-  xaridorlar: { nom: 'Xaridorlar', f: [['nomi', 'Korxona nomi', 'text', 1], ['stir', 'STIR', 'text', 1], ['egasi', 'Egasi'], ['telefon', 'Telefon']] },
+  xaridorlar: { nom: 'Xaridorlar', f: [['nomi', 'Korxona nomi', 'text', 1], ['stir', 'STIR', 'text', 1], ['egasi', 'Egasi'], ['telefon', 'Telefon'], ['boshlangich_qoldiq', "Boshlang'ich qoldiq (qarz)", 'number', 0, 'admin']] },
   buyurtmachilar: { nom: 'Buyurtmachilar', f: [['nomi', 'Korxona nomi', 'text', 1], ['stir', 'STIR', 'text', 1], ['telefon', 'Telefon']] },
   stavkalar: { nom: 'Stavkalar', f: [['xaridor_id', 'Xaridor', 'xaridor', 1], ['guruh', 'Guruh', GURUH, 1], ['tur', 'Stavka turi', { foiz: 'Foiz', bhm: 'BHM', spreed: 'Spreed' }, 1], ['qiymat', 'Foiz / BHM soni / Spreed soni', 'number', 1], ['sanadan', 'Qaysi sanadan', 'date', 1]] },
   tolovlar: { nom: "Olingan pullar", f: [['xaridor_id', 'Xaridor', 'xaridor', 1], ['sana', 'Sana', 'date', 1], ['summa', 'Summa', 'number', 1], ['usul', "To'lov usuli"], ['izoh', 'Izoh']] },
   xarajatlar: { nom: 'Xarajatlar', f: [['sana', 'Sana', 'date', 1], ['summa', 'Summa', 'number', 1], ['izoh', 'Izoh']] },
+  ulushlar: { nom: 'Ulush foizlari', key: ['user_id', 'sanadan'], f: [['user_id', 'Xodim', 'xodim', 1], ['foiz', 'Sof foydadan, %', 'number', 1], ['sanadan', 'Qaysi sanadan', 'date', 1]] },
+  maosh_tolovlari: { nom: "Maosh to'lovlari", f: [['user_id', 'Xodim', 'xodim', 1], ['oy', 'Qaysi oy uchun', 'date', 1], ['sana', 'Berilgan sana', 'date', 1], ['summa', 'Summa', 'number', 1], ['izoh', 'Izoh']] },
   bhm: { nom: 'BHM', key: 'sanadan', f: [['sanadan', 'Qaysi sanadan', 'date', 1], ['summa', "1 BHM, so'm", 'number', 1]] },
 }
 
@@ -57,7 +59,7 @@ function App({ uid }) {
   const [xato, setXato] = useState('')
 
   const yukla = useCallback(async () => {
-    const jadvallar = ['profiles', 'ruxsatlar', 'guruh_ruxsati', 'xaridorlar', 'buyurtmachilar', 'stavkalar', 'bhm', 'tiketlar', 'bajaruvchi', 'tiket_tarixi', 'tiket_haqi', 'tolovlar', 'xarajatlar']
+    const jadvallar = ['profiles', 'ruxsatlar', 'guruh_ruxsati', 'xaridorlar', 'buyurtmachilar', 'stavkalar', 'bhm', 'tiketlar', 'bajaruvchi', 'tiket_tarixi', 'tiket_haqi', 'tolovlar', 'xarajatlar', 'ulushlar', 'maosh_tolovlari']
     const javob = await Promise.all(jadvallar.map(j => db.from(j).select('*')))
     const bad = javob.find(r => r.error)
     if (bad) return setXato(bad.error.message)
@@ -78,41 +80,45 @@ function App({ uid }) {
   if (!men?.faol) return <p>Hisobingiz hali faollashtirilmagan. Adminga murojaat qiling. {chiqish}</p>
   const admin = men.rol === 'admin'
   const ruxsat = (b, amal) => admin || (d.ruxsatlar.find(r => r.user_id === uid && r.bolim === b)?.[amal] ?? ['xaridorlar', 'buyurtmachilar'].includes(b))
-  const bolimlar = ['tiketlar', ...Object.keys(JADVAL).filter(k => k === 'bhm' ? admin : ruxsat(k, 'korish')), ...(admin ? ['foydalanuvchilar'] : [])]
+  const bolimlar = ['tiketlar', ...(admin ? ['umumiy', 'hisobot'] : []), ...Object.keys(JADVAL).filter(k => ['bhm', 'ulushlar', 'maosh_tolovlari'].includes(k) ? admin : ruxsat(k, 'korish')), ...(admin ? ['foydalanuvchilar'] : [])]
   const yangi = d.tiketlar.filter(t => t.holat === 'yangi').length
   const ctx = { d, uid, admin, ruxsat, bajar, setXato }
 
   return <>
     <nav>
       {bolimlar.map(b => <button key={b} className={b === tab ? 'on' : ''} onClick={() => { setTab(b); setXato('') }}>
-        {b === 'tiketlar' ? `Tiketlar${yangi ? ` (${yangi})` : ''}` : b === 'foydalanuvchilar' ? 'Foydalanuvchilar' : JADVAL[b].nom}
+        {b === 'tiketlar' ? `Tiketlar${yangi ? ` (${yangi})` : ''}` : b === 'foydalanuvchilar' ? 'Foydalanuvchilar' : b === 'umumiy' ? 'Umumiy' : b === 'hisobot' ? 'Mijoz hisoboti' : JADVAL[b].nom}
       </button>)}
       {chiqish}
     </nav>
     {xato && <p className="xato">{xato}</p>}
-    {tab === 'tiketlar' ? <Tiketlar {...ctx} /> : tab === 'foydalanuvchilar' ? <Odamlar {...ctx} /> : <Royxat key={tab} jadval={tab} {...ctx} />}
+    {tab === 'tiketlar' ? <Tiketlar {...ctx} /> : tab === 'foydalanuvchilar' ? <Odamlar {...ctx} /> : tab === 'umumiy' ? <Umumiy {...ctx} /> : tab === 'hisobot' ? <Hisobot {...ctx} /> : <Royxat key={tab} jadval={tab} {...ctx} />}
   </>
 }
 
 function Royxat({ jadval, d, admin, ruxsat, bajar }) {
   const { f, key = 'id' } = JADVAL[jadval]
   const [edit, setEdit] = useState(null)
+  const maydonlar = f.filter(x => admin || x[4] !== 'admin')
+  const moslik = r => Object.fromEntries([key].flat().map(k => [k, r[k]]))
+  const kalit = r => Object.values(moslik(r)).join()
   const qoshadi = admin || ruxsat(jadval, 'qoshish')
-  const korsat = (r, [k, , tur]) => tur === 'xaridor' ? d.xaridorlar.find(x => x.id === r[k])?.nomi : typeof tur === 'object' ? tur[r[k]] : tur === 'number' ? pul(r[k]) : r[k]
+  const korsat = (r, [k, , tur]) => tur === 'xodim' ? d.profiles.find(x => x.id === r[k])?.ism : tur === 'xaridor' ? d.xaridorlar.find(x => x.id === r[k])?.nomi : typeof tur === 'object' ? tur[r[k]] : tur === 'number' ? pul(r[k]) : r[k]
   async function saqla(e) {
     e.preventDefault()
     const form = e.target
     const o = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim() === '' ? null : v.trim()]))
     if (o.stir) o.stir = o.stir.replace(/\s/g, '')
-    if (await bajar(edit ? db.from(jadval).update(o).eq(key, edit[key]) : db.from(jadval).insert(o))) { setEdit(null); form.reset() }
+    if (o.boshlangich_qoldiq === null) delete o.boshlangich_qoldiq
+    if (await bajar(edit ? db.from(jadval).update(o).match(moslik(edit)) : db.from(jadval).insert(o))) { setEdit(null); form.reset() }
   }
   return <>
-    {qoshadi && <form onSubmit={saqla} key={edit?.[key] ?? 'yangi'}>
-      {f.map(([k, l, tur = 'text', majburiy]) => <label key={k}>{l}
-        {tur === 'xaridor' || typeof tur === 'object'
+    {qoshadi && <form onSubmit={saqla} key={edit ? kalit(edit) : 'yangi'}>
+      {maydonlar.map(([k, l, tur = 'text', majburiy]) => <label key={k}>{l}
+        {tur === 'xaridor' || tur === 'xodim' || typeof tur === 'object'
           ? <select name={k} required={!!majburiy} defaultValue={edit?.[k] ?? ''}>
               <option value="">Tanlang…</option>
-              {(tur === 'xaridor' ? d.xaridorlar.map(x => [x.id, x.nomi]) : Object.entries(tur)).map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+              {(tur === 'xaridor' ? d.xaridorlar.map(x => [x.id, x.nomi]) : tur === 'xodim' ? d.profiles.map(x => [x.id, x.ism]) : Object.entries(tur)).map(([v, n]) => <option key={v} value={v}>{n}</option>)}
             </select>
           : <input name={k} type={tur} step="any" required={!!majburiy} defaultValue={edit?.[k] ?? ''} />}
       </label>)}
@@ -120,10 +126,10 @@ function Royxat({ jadval, d, admin, ruxsat, bajar }) {
       {edit && <button type="button" onClick={() => setEdit(null)}>Bekor</button>}
     </form>}
     <div className="w"><table>
-      <thead><tr>{f.map(x => <th key={x[0]}>{x[1]}</th>)}<th /></tr></thead>
-      <tbody>{d[jadval].map(r => <tr key={r[key]}>
-        {f.map(x => <td key={x[0]}>{korsat(r, x)}</td>)}
-        <td>{admin && <><button onClick={() => setEdit(r)}>✎</button> <button onClick={() => confirm("O'chirilsinmi?") && bajar(db.from(jadval).delete().eq(key, r[key]))}>✕</button></>}</td>
+      <thead><tr>{maydonlar.map(x => <th key={x[0]}>{x[1]}</th>)}<th /></tr></thead>
+      <tbody>{d[jadval].map(r => <tr key={kalit(r)}>
+        {maydonlar.map(x => <td key={x[0]}>{korsat(r, x)}</td>)}
+        <td>{admin && <><button onClick={() => setEdit(r)}>✎</button> <button onClick={() => confirm("O'chirilsinmi?") && bajar(db.from(jadval).delete().match(moslik(r)))}>✕</button></>}</td>
       </tr>)}</tbody>
     </table></div>
   </>
@@ -142,7 +148,7 @@ function Tiketlar(ctx) {
       <tbody>{qatorlar.map(t => <Fragment key={t.id}>
         <tr onClick={() => setOchiq(ochiq === t.id ? null : t.id)} style={{ cursor: 'pointer' }}>
           <td>{ochiq === t.id ? '▾' : '▸'}</td><td>{t.id}</td><td>{vaqt(t.yaratilgan)}</td><td>{GURUH[t.guruh]}</td>
-          <td>{d.xaridorlar.find(x => x.id === t.xaridor_id)?.nomi}</td><td>{HOLAT[t.holat]} {eslatma(t)}</td>
+          <td>{d.xaridorlar.find(x => x.id === t.xaridor_id)?.nomi}</td><td><span className={`holat h-${t.holat}`}>{HOLAT[t.holat]}</span> <span className="xato">{eslatma(t)}</span></td>
         </tr>
         {ochiq === t.id && <tr><td colSpan="6" className="batafsil"><Batafsil t={t} {...ctx} /></td></tr>}
       </Fragment>)}</tbody>
@@ -206,6 +212,8 @@ function Batafsil({ t, d, uid, admin, ruxsat, bajar }) {
       <div><b>Bajaruvchi:</b> {ism(d.bajaruvchi.find(b => b.tiket_id === t.id)?.user_id) ?? '—'}</div>
       <div><b>Tarix:</b> {d.tiket_tarixi.filter(h => h.tiket_id === t.id).sort((a, b) => a.id - b.id).map(h => `${vaqt(h.vaqt)} ${HOLAT[h.holat]} (${ism(h.kim)})`).join(' → ')}</div>
     </>}
+    {admin && t.holat === 'yutgan' && haq?.summa == null && <form onSubmit={e => { e.preventDefault(); bajar(db.from('tiket_haqi').upsert({ tiket_id: t.id, summa: new FormData(e.target).get('haq') })) }}>
+      <input name="haq" type="number" step="any" required placeholder="Xizmat haqi summasi" /><button>Haqni saqlash</button></form>}
     {!YOPIQ.includes(t.holat) && <div className="qator" style={{ marginTop: 8 }}>
       {t.holat === 'yangi' ? <button onClick={() => bajar(db.rpc('tiket_qabul', { p_id: t.id }))}>Qabul qilish</button>
         : !(admin || meniki) ? <span>Boshqa ishchida (band)</span>
@@ -244,5 +252,75 @@ function Odamlar({ d, uid, bajar }) {
         })}</div>
       </>}
     </div>)}
+  </>
+}
+
+const OY = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr']
+const yig = (a, f) => a.reduce((s, x) => s + Number(f(x) || 0), 0)
+const kuni = v => v ? new Date(v).toLocaleDateString('sv', { timeZone: 'Asia/Tashkent' }) : ''
+// Yutilgan tiketlar: sana, xaridor, haq
+const ishlar = d => d.tiketlar.filter(t => t.holat === 'yutgan').map(t => ({ ...t, sana: kuni(t.yopilgan), haq: d.tiket_haqi.find(h => h.tiket_id === t.id)?.summa }))
+
+function Chiz({ bosh, qatorlar }) {
+  return <div className="w"><table><thead><tr>{bosh.map(x => <th key={x}>{x}</th>)}</tr></thead>
+    <tbody>{qatorlar.map((q, i) => <tr key={i}>{q.map((v, j) => <td key={j}>{v}</td>)}</tr>)}</tbody></table></div>
+}
+
+function Umumiy({ d }) {
+  const [yil, setYil] = useState(kuni(Date.now()).slice(0, 4))
+  const I = ishlar(d)
+  const yillar = [...new Set([yil, ...[...I, ...d.tolovlar, ...d.xarajatlar].map(x => x.sana.slice(0, 4))])].sort()
+  const oylar = OY.map((nom, i) => {
+    const k = `${yil}-${String(i + 1).padStart(2, '0')}`, ichida = x => x.sana.startsWith(k)
+    const h = yig(I.filter(ichida), x => x.haq), t = yig(d.tolovlar.filter(ichida), x => x.summa), x = yig(d.xarajatlar.filter(ichida), v => v.summa)
+    return { nom, k, h, t, x, f: t - x }
+  })
+  const jami = n => pul(yig(oylar, o => o[n]))
+  const qarz = c => Number(c.boshlangich_qoldiq || 0) + yig(I.filter(x => x.xaridor_id === c.id), x => x.haq) - yig(d.tolovlar.filter(x => x.xaridor_id === c.id), x => x.summa)
+  const stavkasiz = I.filter(x => x.haq == null).length
+  const xodimlar = d.profiles.filter(p => d.ulushlar.some(u => u.user_id === p.id))
+  return <>
+    <div className="qator"><label>Yil<select value={yil} onChange={e => setYil(e.target.value)}>{yillar.map(y => <option key={y}>{y}</option>)}</select></label></div>
+    {stavkasiz > 0 && <p className="xato">{stavkasiz} ta yutilgan tiketda xizmat haqi kiritilmagan. Tiketni ochib summani yozing.</p>}
+    <h3>Oylar bo'yicha</h3>
+    <Chiz bosh={['Oy', 'Hisoblangan', 'Olingan', 'Xarajat', 'Sof foyda']} qatorlar={[...oylar.map(o => [o.nom, pul(o.h), pul(o.t), pul(o.x), pul(o.f)]), [<b key="j">Jami</b>, jami('h'), jami('t'), jami('x'), jami('f')]]} />
+    <h3>Xaridorlar qoldig'i (barcha yillar)</h3>
+    <Chiz bosh={['Korxona', 'Qoldiq']} qatorlar={d.xaridorlar.map(c => [c.nomi, pul(qarz(c))])} />
+    <h3>Xodimlar ulushi</h3>
+    {!xodimlar.length && <p>"Ulush foizlari" bo'limida xodimlarning foizini kiriting.</p>}
+    {xodimlar.map(p => <Fragment key={p.id}><h4>{p.ism}</h4><Chiz bosh={['Oy', 'Foiz', 'Ulush', 'Berildi', 'Qoldi']} qatorlar={oylar.map(o => {
+      const foiz = Number(d.ulushlar.filter(u => u.user_id === p.id && u.sanadan <= `${o.k}-31`).sort((a, b) => a.sanadan.localeCompare(b.sanadan)).at(-1)?.foiz || 0)
+      const u = o.f * foiz / 100, b = yig(d.maosh_tolovlari.filter(m => m.user_id === p.id && m.oy.startsWith(o.k)), m => m.summa)
+      return [o.nom, `${foiz}%`, pul(u), pul(b), pul(u - b)]
+    })} /></Fragment>)}
+  </>
+}
+
+function Hisobot({ d }) {
+  const [f, setF] = useState({ id: '', dan: '', gacha: '', tartib: 'yangi' })
+  const c = d.xaridorlar.find(x => String(x.id) === f.id)
+  const ozi = a => a.filter(x => x.xaridor_id === c.id)
+  const davr = a => ozi(a).filter(x => (!f.dan || x.sana >= f.dan) && (!f.gacha || x.sana <= f.gacha)).sort((a, b) => a.sana.localeCompare(b.sana) * (f.tartib === 'yangi' ? -1 : 1))
+  const oldin = a => f.dan ? ozi(a).filter(x => x.sana < f.dan) : []
+  const set = k => e => setF({ ...f, [k]: e.target.value })
+  let ichi = <p>Mijozni tanlang.</p>
+  if (c) {
+    const I = davr(ishlar(d)), P = davr(d.tolovlar)
+    const bosh = Number(c.boshlangich_qoldiq || 0) + yig(oldin(ishlar(d)), x => x.haq) - yig(oldin(d.tolovlar), x => x.summa)
+    const h = yig(I, x => x.haq), t = yig(P, x => x.summa)
+    ichi = <>
+      <h3>Yutilgan ishlar</h3><Chiz bosh={['Sana', 'Guruh', 'Xarid turi', 'Bitim summasi', 'Xizmat haqi']} qatorlar={I.map(x => [x.sana, GURUH[x.guruh], x.xarid_turi, pul(x.yakuniy_summa), pul(x.haq)])} />
+      <h3>Olingan pullar</h3><Chiz bosh={['Sana', 'Summa', "To'lov usuli", 'Izoh']} qatorlar={P.map(x => [x.sana, pul(x.summa), x.usul, x.izoh])} />
+      <h3>Umumiy hisob-kitob</h3><Chiz bosh={['Davr boshidagi qoldiq', 'Hisoblangan', 'Olingan', 'Davr oxiridagi qoldiq']} qatorlar={[[pul(bosh), pul(h), pul(t), pul(bosh + h - t)]]} />
+    </>
+  }
+  return <>
+    <div className="qator">
+      <label>Mijoz<select value={f.id} onChange={set('id')}><option value="">Tanlang…</option>{d.xaridorlar.map(x => <option key={x.id} value={x.id}>{x.nomi}</option>)}</select></label>
+      <label>Sanadan<input type="date" value={f.dan} onChange={set('dan')} /></label>
+      <label>Sanagacha<input type="date" value={f.gacha} onChange={set('gacha')} /></label>
+      <label>Saralash<select value={f.tartib} onChange={set('tartib')}><option value="yangi">Yangisidan</option><option value="eski">Eskisidan</option></select></label>
+    </div>
+    {ichi}
   </>
 }
