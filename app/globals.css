@@ -33,3 +33,4 @@ nav~p.xato{background:#fde5e3;border-radius:8px;padding:10px 14px}
  nav::before{display:none}nav button{white-space:nowrap}nav button:last-child{margin:0}
  label,label input,label select{width:100%}
 }
+.juft{display:flex;gap:6px}label .juft input{min-width:0;width:100px}label .juft select{min-width:0;width:90px}
