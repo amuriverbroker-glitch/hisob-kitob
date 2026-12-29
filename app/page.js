@@ -353,8 +353,8 @@ function Tiketlar(ctx) {
   return <>
     <div className="qator"><button className="asosiy" onClick={() => setForma(!forma)}>{forma ? 'Yopish' : '+ Yangi tiket'}</button></div>
     {forma && <YangiTiket {...ctx} tayyor={() => setForma(false)} />}
-    {jadval("O'yindagi tiketlar", oyinda)}
     {jadval('Yangi va jarayondagi tiketlar', ochiqlar)}
+    {jadval("O'yindagi tiketlar", oyinda)}
     {jadval('Bajarilgan ishlar', yopilgan)}
   </>
 }
