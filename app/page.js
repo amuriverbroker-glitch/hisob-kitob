@@ -361,7 +361,8 @@ function Tiketlar(ctx) {
 
 // Davlat xaridi: o'yin tugashiga 30 daqiqa yoki kam qolgan (yoki natija kiritilmagan)
 const shoshilinch = t => t.guruh === 'davlat' && t.holat === 'oyinda' && t.tugash_vaqti && new Date(t.tugash_vaqti) - Date.now() <= 30 * 6e4
-const narxsiz = t => t.holat === 'oyinda' && !bitim(t)
+const sanaUz = v => v.split('-').reverse().join('.')
+const narxsiz = t => t.holat === 'oyinda' && t.guruh !== 'eauksion' && !bitim(t)
 // Tepadagi qizil ogohlantirish: vaqti oz qolgan yoki o'yin kuni kelgan, lekin narxi yo'q
 const signalmi = t => shoshilinch(t) || (narxsiz(t) && t.guruh !== 'davlat' && tugashi(t) - Date.now() <= 864e5)
 // Kiritilgan vaqt har doim Toshkent vaqti
@@ -395,6 +396,7 @@ function holatIzohi(t) {
   return [vaqtIzohi(t), narxsiz(t) && '⚠ Narx kiritilmagan'].filter(Boolean).join(' · ')
 }
 function vaqtIzohi(t) {
+  if (t.guruh === 'eauksion' && t.holat === 'oyinda' && t.oyin_sanasi) return `⚠ O'yin: ${sanaUz(t.oyin_sanasi)}`
   if (t.guruh !== 'davlat' || t.holat !== 'oyinda' || !t.tugash_vaqti) return eslatma(t)
   const qoldi = shoshilinch(t) ? ` (${eslatma(t).replace('⚠ ', '')})` : ''
   return `⚠ Tugash: ${vaqt(t.tugash_vaqti)}${qoldi}`
@@ -414,7 +416,7 @@ function eslatma(t) {
     const daq = Math.ceil((new Date(t.tugash_vaqti) - Date.now()) / 6e4)
     return daq > 0 ? `⚠ ${daq} daqiqa qoldi` : '⚠ Vaqt tugadi, natijani kiriting'
   }
-  if (t.guruh === 'eauksion' && t.oyin_sanasi && t.oyin_sanasi <= kun(Date.now() + 864e5)) return `⚠ O'yin: ${t.oyin_sanasi}`
+  if (t.guruh === 'eauksion' && t.oyin_sanasi && t.oyin_sanasi <= kun(Date.now() + 864e5)) return `⚠ O'yin: ${sanaUz(t.oyin_sanasi)}`
   if (t.guruh === 'spot' && kun(t.yaratilgan) < kun(Date.now())) return '⚠ Kechikkan'
   return ''
 }
@@ -462,7 +464,8 @@ function Batafsil({ t, d, uid, admin, ruxsat, bajar }) {
     || (t.guruh === 'eauksion' && t.oyin_sanasi > kuni(Date.now()))
   const nomBor = nom.trim() !== ''
   const nomMaydoni = <label>Xizmat nomi<input value={nom} onChange={e => setNom(e.target.value)} /></label>
-  const oxirgigaOtish = i === yol.length - 2
+  const malumotli = t.guruh !== 'eauksion' // e-auksionda xizmat nomi va summa so'ralmaydi
+  const oxirgigaOtish = malumotli && i === yol.length - 2
   const [amal, setAmal] = useState(null) // tasdiqlanayotgan natija
   const [tahrir, setTahrir] = useState(false)
   const toliq = Boolean(t.xizmat_turi && bitim(t) && (t.guruh !== 'davlat' || t.tugash_vaqti))
@@ -483,7 +486,7 @@ function Batafsil({ t, d, uid, admin, ruxsat, bajar }) {
     {admin && t.holat === 'yutgan' && haq?.summa == null && <form onSubmit={e => { e.preventDefault(); bajar(db.from('tiket_haqi').upsert({ tiket_id: t.id, summa: new FormData(e.target).get('haq') })) }}>
       <input name="haq" type="number" step="any" required placeholder="Xizmat haqi summasi" /><button>Haqni saqlash</button></form>}
     {!YOPIQ.includes(t.holat) && <div style={{ marginTop: 8 }}>
-      {t.holat !== 'yangi' && (admin || meniki) && oxirgi && (!toliq || tahrir) && <div className="qator">
+      {t.holat !== 'yangi' && (admin || meniki) && oxirgi && malumotli && (!toliq || tahrir) && <div className="qator">
         {nomMaydoni}
         <label>Bitim summasi<input type="number" min="1" step="any" value={bitimSumma} onChange={e => setBitimSumma(e.target.value)} /></label>
         <button disabled={!nomBor} onClick={async () => { if (await malumot()) setTahrir(false) }}>Saqlash</button>
@@ -505,7 +508,7 @@ function Batafsil({ t, d, uid, admin, ruxsat, bajar }) {
             <button disabled={tugamagan} onClick={() => setAmal(yutqazish)}>{HOLAT[yutqazish]}</button>
           </>}
         {admin && <button onClick={() => setAmal('bekor')}>Bekor bo'ldi</button>}
-        {oxirgi && (admin || meniki) && toliq && !tahrir && <button className="havola" onClick={() => setTahrir(true)}>O'zgartirish</button>}
+        {oxirgi && (admin || meniki) && malumotli && toliq && !tahrir && <button className="havola" onClick={() => setTahrir(true)}>O'zgartirish</button>}
         {oxirgi && (admin || meniki) && tugamagan && <small>Yutgan/{HOLAT[yutqazish]} o'yin tugagandan keyin faollashadi.</small>}
       </div>}
     </div>}
