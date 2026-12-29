@@ -135,7 +135,7 @@ function App({ uid }) {
   if (!men?.faol) return <p>Hisobingiz hali faollashtirilmagan. Adminga murojaat qiling. {chiqish}</p>
   const admin = men.rol === 'admin'
   const ruxsat = (b, amal) => admin || (d.ruxsatlar.find(r => r.user_id === uid && r.bolim === b)?.[amal] ?? ['xaridorlar', 'buyurtmachilar'].includes(b))
-  const bolimlar = ['tiketlar', ...(admin ? ['umumiy', 'hisobot'] : []), ...Object.keys(JADVAL).filter(k => k !== 'stavkalar').filter(k => ['bhm', 'ulushlar', 'maosh_tolovlari'].includes(k) ? admin : ruxsat(k, 'korish')), ...(admin ? ['foydalanuvchilar'] : [])]
+  const bolimlar = ['tiketlar', ...(admin ? ['umumiy'] : []), ...(admin || (d.ruxsatlar.find(r => r.user_id === uid && r.bolim === 'hisobot')?.korish ?? true) ? ['hisobot'] : []), ...Object.keys(JADVAL).filter(k => k !== 'stavkalar').filter(k => ['bhm', 'ulushlar', 'maosh_tolovlari'].includes(k) ? admin : ruxsat(k, 'korish')), ...(admin ? ['foydalanuvchilar'] : [])]
   const yangi = d.tiketlar.filter(t => t.holat === 'yangi').length
   const ctx = { d, uid, admin, ruxsat, bajar, setXato }
 
@@ -568,8 +568,10 @@ function Odamlar({ d, uid, bajar }) {
       </div>
       {p.rol === 'ishchi' && <>
         <div className="qator">Tiket guruhlari: {Object.entries(GURUH).map(([g, n]) => <span key={g}><input type="checkbox" checked={d.guruh_ruxsati.some(r => r.user_id === p.id && r.guruh === g)} onChange={e => guruh(p, g, e.target.checked)} /> {n}</span>)}</div>
-        <div className="qator">{BOLIM.filter(b => !['maosh', 'hisobot'].includes(b)).map(b => {
+        <div className="qator">{BOLIM.filter(b => !['maosh'].includes(b)).map(b => {
           const r = d.ruxsatlar.find(x => x.user_id === p.id && x.bolim === b)
+          if (b === 'hisobot') return <label key={b}>Mijoz hisoboti<select value={r && !r.korish ? 'yoq' : ''} onChange={e => ruxsatQoy(p, b, e.target.value)}>
+            <option value="">Ko'radi</option><option value="yoq">Ko'rmaydi</option></select></label>
           return <label key={b}>{JADVAL[b].nom}<select value={!r ? '' : r.qoshish ? 'qoshish' : r.korish ? 'korish' : 'yoq'} onChange={e => ruxsatQoy(p, b, e.target.value)}>
             <option value="">Standart</option><option value="yoq">Ko'rmaydi</option><option value="korish">Faqat ko'radi</option><option value="qoshish">Ko'radi va qo'shadi</option></select></label>
         })}</div>
@@ -636,11 +638,24 @@ function yuklabOl(nom, qatorlar) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-function Hisobot({ d }) {
+function Hisobot({ d, admin, setXato }) {
   const bosh0 = { soz: '', id: '', dan: '', gacha: '', tartib: 'yangi' }
   const [q, setQ] = useState(bosh0) // formadagi qiymatlar
   const [f, setF] = useState(bosh0) // "Qidirish" bosilgandagi qiymatlar
   const c = d.xaridorlar.find(x => String(x.id) === f.id)
+  // Ishchi boshqa guruh tiketlari va to'lovlarni to'g'ridan-to'g'ri o'qiy olmaydi: hisob bazadagi funksiyadan olinadi
+  const [server, setServer] = useState(null)
+  useEffect(() => {
+    if (admin || !c) return
+    let bekor = false
+    db.rpc('mijoz_hisobi', { p_xaridor: c.id }).then(({ data, error }) => {
+      if (bekor) return
+      if (error) setXato(error.message)
+      else setServer({ ...data, xaridor: c.id })
+    })
+    return () => { bekor = true }
+  }, [c?.id, d])
+  const m = admin ? d : server?.xaridor === c?.id ? server : null // hisob manbai
   const ozi = a => a.filter(x => x.xaridor_id === c.id)
   const davr = a => ozi(a).filter(x => (!f.dan || x.sana >= f.dan) && (!f.gacha || x.sana <= f.gacha)).sort((a, b) => a.sana.localeCompare(b.sana) * (f.tartib === 'yangi' ? -1 : 1))
   const oldin = a => f.dan ? ozi(a).filter(x => x.sana < f.dan) : []
@@ -652,9 +667,10 @@ function Hisobot({ d }) {
     setQ({ ...q, id }); setF({ ...q, id })
   }
   let ichi = <p>Mijozni tanlang yoki nomi/STIR bo'yicha yozib, "Qidirish"ni bosing.</p>
-  if (c) {
-    const I = davr(ishlar(d)), P = davr(d.tolovlar)
-    const bosh = Number(c.boshlangich_qoldiq || 0) + yig(oldin(ishlar(d)), x => x.haq) - yig(oldin(d.tolovlar), x => x.summa)
+  if (c && !m) ichi = <p>Yuklanmoqda…</p>
+  else if (c) {
+    const I = davr(ishlar(m)), P = davr(m.tolovlar)
+    const bosh = Number(c.boshlangich_qoldiq || 0) + yig(oldin(ishlar(m)), x => x.haq) - yig(oldin(m.tolovlar), x => x.summa)
     const h = yig(I, x => x.haq), t = yig(P, x => x.summa)
     const son = v => v == null || v === '' ? '' : Number(v)
     const excel = () => yuklabOl(`Hisobot ${c.nomi} ${kuni(Date.now())}`, [
