@@ -421,28 +421,47 @@ function eslatma(t) {
   return ''
 }
 
+// Spot: faqat yutilgan bitim kiritiladi (yangi va o'zgartirish uchun bir xil maydonlar)
+function SpotMaydonlar({ d, t = {} }) {
+  const royxat = (name, nom, list, qiymat) => <label>{nom}<select name={name} required defaultValue={qiymat ?? ''}>
+    <option value="">Tanlang…</option>{list.map(x => <option key={x.id} value={x.id}>{x.nomi}</option>)}</select></label>
+  return <>
+    {royxat('p_xaridor', 'Korxona (xaridor)', d.xaridorlar, t.xaridor_id)}
+    <label>Xarid turi<select name="p_xarid_turi" defaultValue={t.xarid_turi}>{XARID.spot.map(x => <option key={x}>{x}</option>)}</select></label>
+    <label>O'yin sanasi<input name="p_oyin" type="date" required max={kuni(Date.now())} defaultValue={t.oyin_sanasi ?? kuni(Date.now())} /></label>
+    <label>Xizmat nomi<input name="p_xizmat" required defaultValue={t.xizmat_turi ?? ''} /></label>
+    {royxat('p_buyurtmachi', 'Buyurtmachi', d.buyurtmachilar, t.buyurtmachi_id)}
+    <label>Bitim summasi<input name="p_summa" type="number" min="1" step="any" required defaultValue={t.yakuniy_summa ?? ''} /></label>
+    <label>Xizmat haqi, so'm (ixtiyoriy)<input name="p_usluga" type="number" min="1" step="any" defaultValue={t.usluga ?? ''} placeholder="Bo'sh bo'lsa mijoz stavkasi" /></label>
+  </>
+}
+const shaklQiymatlari = shakl => Object.fromEntries([...new FormData(shakl)].filter(([, v]) => v !== ''))
+
 function YangiTiket({ d, uid, admin, bajar, tayyor }) {
   const guruhlar = Object.keys(GURUH).filter(g => admin || d.guruh_ruxsati.some(r => r.user_id === uid && r.guruh === g))
   const [g, setG] = useState(guruhlar[0])
   if (!g) return <p>Sizga hali tiket guruhi biriktirilmagan.</p>
   async function och(e) {
     e.preventDefault()
-    const o = Object.fromEntries([...new FormData(e.target)].filter(([, v]) => v !== ''))
-    if (await bajar(db.rpc('tiket_och', { p_guruh: g, ...o }))) tayyor()
+    const o = shaklQiymatlari(e.target), tugma = e.nativeEvent.submitter
+    tugma.disabled = true // ikki marta bosib, ikkita yozuv ochilmasin
+    if (await bajar(g === 'spot' ? db.rpc('spot_yoz', o) : db.rpc('tiket_och', { p_guruh: g, ...o }))) tayyor()
+    else tugma.disabled = false
   }
   const korxona = (name, nom, list, majburiy) => <label>{nom}<select name={name} required={majburiy} defaultValue="">
     <option value="">Tanlang…</option>{list.map(x => <option key={x.id} value={x.id}>{x.nomi}</option>)}</select></label>
   const matn = (name, nom, majburiy = true, type = 'text') => <label>{nom}<input name={name} type={type} required={majburiy} /></label>
   return <form onSubmit={och} key={g}>
     <label>Guruh<select value={g} onChange={e => setG(e.target.value)}>{guruhlar.map(x => <option key={x} value={x}>{GURUH[x]}</option>)}</select></label>
+    {g === 'spot' ? <SpotMaydonlar d={d} /> : <>
     {korxona('p_xaridor', 'Korxona (xaridor)', d.xaridorlar, true)}
     <label>Xarid turi<select name="p_xarid_turi">{XARID[g].map(x => <option key={x}>{x}</option>)}</select></label>
     {g === 'davlat' && <>{korxona('p_buyurtmachi', 'Buyurtmachi (ixtiyoriy)', d.buyurtmachilar, false)}{matn('p_xizmat', 'Xizmat nomi')}{matn('p_izoh', 'Izoh', false)}</>}
-    {g === 'spot' && <>{matn('p_xizmat', 'Xizmat nomi')}{korxona('p_buyurtmachi', "Qaysi tashkilotdan o'ynaladi", d.buyurtmachilar, true)}{matn('p_kontrakt', 'Kontrakt raqami')}{matn('p_hajm', 'Hajmi')}</>}
     {g === 'eauksion' && <>{matn('p_xizmat', 'Xizmat nomi')}{matn('p_lot', 'Lot raqami')}{matn('p_oyin', "O'yin sanasi", true, 'date')}
       <label>O'yin uslugasi, so'm (ixtiyoriy)<input name="p_usluga" type="number" min="1" step="any" placeholder="Bo'sh bo'lsa mijoz stavkasi" /></label></>}
     {g === 'boshqa' && <>{matn('p_xizmat', 'Xizmat nomi')}{matn('p_izoh', 'Izoh', false)}</>}
-    <button>Tiket ochish</button>
+    </>}
+    <button>{g === 'spot' ? 'Yutilgan bitimni saqlash' : 'Tiket ochish'}</button>
   </form>
 }
 
@@ -473,8 +492,8 @@ function Batafsil({ t, d, uid, admin, ruxsat, bajar }) {
   const vaqtKerak = t.guruh === 'davlat' && yol[i + 1] === 'oyinda'
   const vaqtMaydoni = <label>O'yin tugash vaqti (sana va soat)<input type="datetime-local" value={tugash} onChange={e => setTugash(e.target.value)} /></label>
   const maydon = [['Xarid turi', t.xarid_turi], [t.guruh === 'spot' ? 'Tashkilot' : 'Buyurtmachi', d.buyurtmachilar.find(x => x.id === t.buyurtmachi_id)?.nomi],
-    ['Xizmat nomi', t.xizmat_turi], ['Kontrakt', t.kontrakt], ['Hajmi', t.hajm], ['Lot raqami', t.lot_raqami], ["O'yin sanasi", t.oyin_sanasi], ['Izoh', t.izoh],
-    ["O'yin tugash vaqti", t.tugash_vaqti && vaqt(t.tugash_vaqti)], ["O'yin uslugasi", t.usluga && pul(t.usluga)],
+    ['Xizmat nomi', t.xizmat_turi], ['Kontrakt', t.kontrakt], ['Hajmi', t.hajm], ['Lot raqami', t.lot_raqami], ["O'yin sanasi", t.oyin_sanasi && sanaUz(t.oyin_sanasi)], ['Izoh', t.izoh],
+    ["O'yin tugash vaqti", t.tugash_vaqti && vaqt(t.tugash_vaqti)], [t.guruh === 'spot' ? "Xizmat haqi (qo'lda)" : "O'yin uslugasi", t.usluga && pul(t.usluga)],
     ['Bitim summasi', bitim(t) && pul(bitim(t))], ['Sabab', t.sabab]]
   return <>
     {maydon.filter(m => m[1]).map(([n, v]) => <div key={n}><b>{n}:</b> {v}</div>)}
@@ -485,6 +504,17 @@ function Batafsil({ t, d, uid, admin, ruxsat, bajar }) {
     </>}
     {admin && t.holat === 'yutgan' && haq?.summa == null && <form onSubmit={e => { e.preventDefault(); bajar(db.from('tiket_haqi').upsert({ tiket_id: t.id, summa: new FormData(e.target).get('haq') })) }}>
       <input name="haq" type="number" step="any" required placeholder="Xizmat haqi summasi" /><button>Haqni saqlash</button></form>}
+    {t.guruh === 'spot' && t.holat === 'yutgan' && (admin || meniki) && (!tahrir
+      ? <div className="qator" style={{ marginTop: 8 }}><button onClick={() => setTahrir(true)}>O'zgartirish</button></div>
+      : <>
+        <form style={{ marginTop: 8 }} onSubmit={async e => { e.preventDefault(); if (await bajar(db.rpc('spot_yoz', { ...shaklQiymatlari(e.target), p_id: t.id }))) setTahrir(false) }}>
+          <SpotMaydonlar d={d} t={t} /><button>Saqlash</button><button type="button" onClick={() => setTahrir(false)}>Yopish</button>
+        </form>
+        <div className="qator">
+          <label>Bekor bo'lish sababi<input value={sabab} onChange={e => setSabab(e.target.value)} /></label>
+          <button disabled={!sabab.trim()} onClick={() => bajar(db.rpc('spot_bekor', { p_id: t.id, p_sabab: sabab }))}>Bekor bo'ldi</button>
+        </div>
+      </>)}
     {!YOPIQ.includes(t.holat) && <div style={{ marginTop: 8 }}>
       {t.holat !== 'yangi' && (admin || meniki) && oxirgi && malumotli && (!toliq || tahrir) && <div className="qator">
         {nomMaydoni}
