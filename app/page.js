@@ -334,7 +334,8 @@ function Tiketlar(ctx) {
   const q = soz.trim().toLowerCase()
   const mos = t => !q || [t.id, d.xaridorlar.find(x => x.id === t.xaridor_id)?.nomi, t.lot_raqami, t.kontrakt, t.xizmat_turi, GURUH[t.guruh]].some(v => String(v ?? '').toLowerCase().includes(q))
   const [ochiq, setOchiq] = useState(null)
-  const ochiqlar = d.tiketlar.filter(t => !YOPIQ.includes(t.holat) && mos(t)).sort((a, b) => b.id - a.id)
+  const oyinda = d.tiketlar.filter(t => t.holat === 'oyinda' && mos(t)).sort((a, b) => tugashi(a) - tugashi(b) || b.id - a.id)
+  const ochiqlar = d.tiketlar.filter(t => t.holat !== 'oyinda' && !YOPIQ.includes(t.holat) && mos(t)).sort((a, b) => b.id - a.id)
   const yopilgan = d.tiketlar.filter(t => YOPIQ.includes(t.holat) && mos(t)).sort((a, b) => b.yopilgan.localeCompare(a.yopilgan))
   const jadval = (nom, qatorlar) => <>
     <h3>{nom} ({qatorlar.length})</h3>
@@ -352,7 +353,8 @@ function Tiketlar(ctx) {
   return <>
     <div className="qator"><button className="asosiy" onClick={() => setForma(!forma)}>{forma ? 'Yopish' : '+ Yangi tiket'}</button></div>
     {forma && <YangiTiket {...ctx} tayyor={() => setForma(false)} />}
-    {jadval('Ochiq tiketlar', ochiqlar)}
+    {jadval("O'yindagi tiketlar", oyinda)}
+    {jadval('Yangi va jarayondagi tiketlar', ochiqlar)}
     {jadval('Bajarilgan ishlar', yopilgan)}
   </>
 }
@@ -390,6 +392,13 @@ function holatIzohi(t) {
   if (t.guruh !== 'davlat' || t.holat !== 'oyinda' || !t.tugash_vaqti) return eslatma(t)
   const qoldi = shoshilinch(t) ? ` (${eslatma(t).replace('⚠ ', '')})` : ''
   return `⚠ Tugash: ${vaqt(t.tugash_vaqti)}${qoldi}`
+}
+
+// O'yin qachon tugaydi (saralash uchun): davlat - kiritilgan soat; e-auksion va spot - o'sha kun oxiri; vaqtsizlari pastda
+function tugashi(t) {
+  if (t.guruh === 'davlat') return t.tugash_vaqti ? Date.parse(t.tugash_vaqti) : Infinity
+  const kun = t.guruh === 'eauksion' ? t.oyin_sanasi : new Date(t.yaratilgan).toLocaleDateString('sv', { timeZone: 'Asia/Tashkent' })
+  return kun ? Date.parse(`${kun}T23:59:59+05:00`) : Infinity
 }
 
 function eslatma(t) {
