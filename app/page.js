@@ -343,7 +343,7 @@ function Tiketlar(ctx) {
       <tbody>{qatorlar.map(t => <Fragment key={t.id}>
         <tr onClick={() => setOchiq(ochiq === t.id ? null : t.id)} style={{ cursor: 'pointer' }}>
           <td>{ochiq === t.id ? '▾' : '▸'}</td><td>{t.id}</td><td>{vaqt(t.yaratilgan)}</td><td>{GURUH[t.guruh]}</td>
-          <td>{d.xaridorlar.find(x => x.id === t.xaridor_id)?.nomi}</td><td><span className={`holat h-${t.holat}`}>{HOLAT[t.holat]}</span> <span className="xato">{eslatma(t)}</span></td>
+          <td>{d.xaridorlar.find(x => x.id === t.xaridor_id)?.nomi}</td><td><span className={`holat h-${t.holat}`}>{HOLAT[t.holat]}</span> <span className="xato">{holatIzohi(t)}</span></td>
         </tr>
         {ochiq === t.id && <tr><td colSpan="6" className="batafsil"><Batafsil t={t} {...ctx} /></td></tr>}
       </Fragment>)}</tbody>
@@ -383,6 +383,13 @@ function Ogohlantirish({ d, och }) {
       <strong>{eslatma(t)}</strong>
     </button>)}
   </div>
+}
+
+// Jadvalda holatdan keyin: davlat xaridida tugash vaqti doim ko'rinadi
+function holatIzohi(t) {
+  if (t.guruh !== 'davlat' || t.holat !== 'oyinda' || !t.tugash_vaqti) return eslatma(t)
+  const qoldi = shoshilinch(t) ? ` (${eslatma(t).replace('⚠ ', '')})` : ''
+  return `⚠ Tugash: ${vaqt(t.tugash_vaqti)}${qoldi}`
 }
 
 function eslatma(t) {
