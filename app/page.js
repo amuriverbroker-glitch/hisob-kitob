@@ -34,7 +34,7 @@ export default function Page() {
     return () => data.subscription.unsubscribe()
   }, [])
   if (session === undefined) return <p>Yuklanmoqda…</p>
-  return session ? <App key={session.user.id} uid={session.user.id} /> : <Login />
+  return session ? <IkkiBosqich key={session.user.id}><App uid={session.user.id} /></IkkiBosqich> : <Login />
 }
 
 function Login() {
@@ -53,9 +53,58 @@ function Login() {
   </form>
 }
 
+// Paroldan keyin Google Authenticator kodi
+function IkkiBosqich({ children }) {
+  const [holat, setHolat] = useState(null) // { ok } yoki { factorId, qr, secret }
+  const [xato, setXato] = useState('')
+  useEffect(() => {
+    let bekor = false
+    ;(async () => {
+      const { data: daraja, error } = await db.auth.mfa.getAuthenticatorAssuranceLevel()
+      if (error) return setXato(error.message)
+      if (daraja.currentLevel === 'aal2') return setHolat({ ok: true })
+      const { data: f, error: e2 } = await db.auth.mfa.listFactors()
+      if (e2) return setXato(e2.message)
+      if (bekor) return
+      if (f.totp.length) return setHolat({ factorId: f.totp[0].id })
+      // Yarim qolgan urinishlarni tozalab, yangi QR kod yaratamiz
+      for (const x of f.all.filter(x => x.status === 'unverified')) await db.auth.mfa.unenroll({ factorId: x.id })
+      const { data, error: e3 } = await db.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Hisob-kitob ${Date.now()}` })
+      if (e3) return setXato(e3.message)
+      if (!bekor) setHolat({ factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret })
+    })()
+    return () => { bekor = true }
+  }, [])
+  async function tekshir(e) {
+    e.preventDefault()
+    const code = new FormData(e.target).get('kod').replace(/\s/g, '')
+    const { error } = await db.auth.mfa.challengeAndVerify({ factorId: holat.factorId, code })
+    if (error) return setXato("Kod noto'g'ri yoki eskirgan")
+    setXato(''); setHolat({ ok: true })
+  }
+  if (holat?.ok) return children
+  return <form onSubmit={tekshir} style={{ flexDirection: 'column', maxWidth: 320, margin: '60px auto', alignItems: 'stretch' }}>
+    <h2>Tasdiqlash</h2>
+    {holat?.qr && <><p>Google Authenticator ilovasida <b>+</b> ni bosib, QR kodni skanerlang.</p>
+      <img src={holat.qr} alt="QR kod" width="200" height="200" style={{ alignSelf: 'center', background: '#fff' }} />
+      <small style={{ wordBreak: 'break-all' }}>Skanerlanmasa, kalitni qo'lda kiriting: {holat.secret}</small></>}
+    {holat && <><label>6 xonali kod<input name="kod" inputMode="numeric" autoComplete="one-time-code" maxLength={7} required autoFocus /></label><button>Tasdiqlash</button></>}
+    {!holat && !xato && <p>Yuklanmoqda…</p>}
+    <span className="xato">{xato}</span>
+    <button type="button" onClick={() => db.auth.signOut()}>Chiqish</button>
+  </form>
+}
+
 function App({ uid }) {
   const [d, setD] = useState(null)
-  const [tab, setTab] = useState('tiketlar')
+  const [tab, setTab] = useState(null)
+  const [menyu, setMenyu] = useState(false) // telefonda ochiladigan menyu
+  const [soz, setSoz] = useState('')
+  const [yangiForma, setYangiForma] = useState(false)
+  const [tungi, setTungi] = useState(false)
+  useEffect(() => { try { setTungi(localStorage.getItem('mavzu') === 'tungi') } catch {} }, [])
+  useEffect(() => { document.documentElement.dataset.mavzu = tungi ? 'tungi' : '' }, [tungi])
+  const mavzu = () => { setTungi(!tungi); try { localStorage.setItem('mavzu', tungi ? 'kun' : 'tungi') } catch {} }
   const [xato, setXato] = useState('')
 
   const yukla = useCallback(async () => {
@@ -84,15 +133,133 @@ function App({ uid }) {
   const yangi = d.tiketlar.filter(t => t.holat === 'yangi').length
   const ctx = { d, uid, admin, ruxsat, bajar, setXato }
 
+  const joriy = tab ?? (admin ? 'bosh' : 'tiketlar')
+  const eslatmalar = d.tiketlar.filter(t => eslatma(t)).length
+  const nom = b => ({ bosh: 'Bosh sahifa', tiketlar: 'Tiketlar', umumiy: 'Umumiy hisob', hisobot: 'Mijoz hisoboti', foydalanuvchilar: 'Foydalanuvchilar' })[b] ?? JADVAL[b].nom
+  const tanla = b => { setTab(b); setXato(''); setMenyu(false); window.scrollTo(0, 0) }
+  const hamma = ['bosh', ...bolimlar]
+  const guruhlar = [
+    ['Asosiy', ['bosh', 'tiketlar']],
+    ['Mijozlar', ['xaridorlar', 'buyurtmachilar', 'hisobot']],
+    ['Moliya', ['umumiy', 'tolovlar', 'xarajatlar', 'maosh_tolovlari', 'ulushlar']],
+    ['Sozlamalar', ['bhm', 'foydalanuvchilar']],
+  ].map(([g, l]) => [g, l.filter(b => hamma.includes(b) && (b !== 'bosh' || admin))]).filter(([, l]) => l.length)
+  const ochForma = () => { setYangiForma(true); tanla('tiketlar') }
+
+  return <div className="ilova">
+    {menyu && <div className="parda" onClick={() => setMenyu(false)} />}
+    <aside className={menyu ? 'ochiq' : ''}>
+      <div className="brend"><span className="logo"><Ikon n="bosh" /></span><div><b>Hisob-kitob</b><small>Brokerlik boshqaruvi</small></div></div>
+      <nav>{guruhlar.map(([g, l]) => <Fragment key={g}>
+        <h6>{g}</h6>
+        {l.map(b => <button key={b} className={b === joriy ? 'on' : ''} onClick={() => tanla(b)}>
+          <Ikon n={b} /><span>{nom(b)}</span>{b === 'tiketlar' && yangi > 0 && <em>{yangi}</em>}
+        </button>)}
+      </Fragment>)}</nav>
+      <button className="chiqish" onClick={() => db.auth.signOut()}><Ikon n="chiqish" /><span>Chiqish</span></button>
+    </aside>
+    <main>
+      <header>
+        <button className="tugma-ikon menyu-tugma" aria-label="Menyu" onClick={() => setMenyu(true)}><Ikon n="menyu" /></button>
+        <div className="qidiruv"><Ikon n="qidiruv" /><input placeholder="Tiket qidirish: korxona, №, lot…" value={soz} onChange={e => { setSoz(e.target.value); if (joriy !== 'tiketlar') setTab('tiketlar') }} /></div>
+        <button className="tugma-ikon" aria-label="Kunduzgi yoki tungi rejim" onClick={mavzu}><Ikon n={tungi ? 'quyosh' : 'oy'} /></button>
+        <button className="tugma-ikon" aria-label="Yangi tiketlar va eslatmalar" onClick={() => { setSoz(''); tanla('tiketlar') }}><Ikon n="qongiroq" />{yangi + eslatmalar > 0 && <em>{yangi + eslatmalar}</em>}</button>
+        <div className="men"><span>{(men.ism || '?')[0].toUpperCase()}</span><div><b>{men.ism}</b><small>{admin ? 'Admin' : 'Ishchi'}</small></div></div>
+      </header>
+      {joriy !== 'bosh' && <h1>{nom(joriy)}</h1>}
+      {xato && <p className="xato ogoh">{xato}</p>}
+      {joriy === 'bosh' ? <Bosh {...ctx} tanla={tanla} ochForma={ochForma} /> : joriy === 'tiketlar' ? <Tiketlar {...ctx} soz={soz} forma={yangiForma} setForma={setYangiForma} />
+        : joriy === 'foydalanuvchilar' ? <Odamlar {...ctx} /> : joriy === 'umumiy' ? <Umumiy {...ctx} /> : joriy === 'hisobot' ? <Hisobot {...ctx} /> : <Royxat key={joriy} jadval={joriy} {...ctx} />}
+    </main>
+  </div>
+}
+
+// Ikonlar (o'zimiz chizgan sodda chiziqlar)
+const IKON = {
+  bosh: 'M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z', tiketlar: 'M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14 7v10',
+  xaridorlar: 'M9 11a3.5 3.5 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6',
+  buyurtmachilar: 'M4 20V5h10v15M14 10h6v10M3 20h18M7 9h4M7 13h4', hisobot: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7',
+  umumiy: 'M4 20V10M10 20V4M16 20v-7M22 20H2', tolovlar: 'M3 6h18v12H3zM3 10h18M7 15h4', xarajatlar: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+  maosh_tolovlari: 'M3 7h15a3 3 0 0 1 3 3v9H3zM3 7l12-3v3M16 14h2', ulushlar: 'M6 18 18 6M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  bhm: 'M6 3h12v18H6zM9 7h6M9 11h1M14 11h1M9 15h1M14 15h1', foydalanuvchilar: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6',
+  chiqish: 'M10 4H4v16h6M15 8l4 4-4 4M19 12H9', menyu: 'M4 6h16M4 12h16M4 18h16', qidiruv: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5',
+  oy: 'M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z', quyosh: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
+  qongiroq: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+}
+function Ikon({ n }) { return <svg className="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d={IKON[n]} /></svg> }
+
+function Bosh({ d, tanla, ochForma }) {
+  const bugun = kuni(Date.now())
+  const [yil, setYil] = useState(bugun.slice(0, 4))
+  const I = ishlar(d)
+  const yillar = [...new Set([bugun.slice(0, 4), ...[...I, ...d.tolovlar].map(x => x.sana.slice(0, 4))])].sort()
+  const oyda = (a, k) => yig(a.filter(x => x.sana.startsWith(k)), x => x.summa)
+  const oy = bugun.slice(0, 7)
+  const [y, m] = oy.split('-').map(Number)
+  const otgan = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
+  const tushum = oyda(d.tolovlar, oy), oldingi = oyda(d.tolovlar, otgan)
+  const foyda = tushum - oyda(d.xarajatlar, oy)
+  const qarz = yig(d.xaridorlar, c => c.boshlangich_qoldiq) + yig(I, x => x.haq) - yig(d.tolovlar, x => x.summa)
+  const ochiq = d.tiketlar.filter(t => !YOPIQ.includes(t.holat)).sort((a, b) => b.id - a.id)
+  const oylar = OY.map((nom, i) => {
+    const k = `${yil}-${String(i + 1).padStart(2, '0')}`
+    return { nom: nom === 'Iyun' || nom === 'Iyul' ? nom : nom.slice(0, 3), h: yig(I.filter(x => x.sana.startsWith(k)), x => x.haq), t: oyda(d.tolovlar, k) }
+  })
+  const excel = () => yuklabOl(`Oylik hisob ${yil}`, [['Oy', 'Hisoblangan', 'Olingan'], ...oylar.map(o => [o.nom, o.h, o.t])])
+  const karta = (sarlavha, qiymat, izoh, ikon, rang, bolim) => <div className="karta">
+    <div className="karta-tepa"><span>{sarlavha}</span><i className={rang}><Ikon n={ikon} /></i></div>
+    <strong>{qiymat}</strong>
+    <div className="karta-past"><small>{izoh}</small><button className="havola" onClick={() => tanla(bolim)}>Batafsil →</button></div>
+  </div>
   return <>
-    <nav>
-      {bolimlar.map(b => <button key={b} className={b === tab ? 'on' : ''} onClick={() => { setTab(b); setXato('') }}>
-        {b === 'tiketlar' ? `Tiketlar${yangi ? ` (${yangi})` : ''}` : b === 'foydalanuvchilar' ? 'Foydalanuvchilar' : b === 'umumiy' ? 'Umumiy' : b === 'hisobot' ? 'Mijoz hisoboti' : JADVAL[b].nom}
-      </button>)}
-      {chiqish}
-    </nav>
-    {xato && <p className="xato">{xato}</p>}
-    {tab === 'tiketlar' ? <Tiketlar {...ctx} /> : tab === 'foydalanuvchilar' ? <Odamlar {...ctx} /> : tab === 'umumiy' ? <Umumiy {...ctx} /> : tab === 'hisobot' ? <Hisobot {...ctx} /> : <Royxat key={tab} jadval={tab} {...ctx} />}
+    <section className="sarlavha">
+      <div><h1>Bosh sahifa</h1><p>Tiketlar, tushum va qarzlar bir joyda.</p></div>
+      <div className="amallar">
+        <select aria-label="Yil" value={yil} onChange={e => setYil(e.target.value)}>{yillar.map(v => <option key={v}>{v}</option>)}</select>
+        <button onClick={excel}>Excel'ga yuklash</button>
+        <button className="asosiy" onClick={ochForma}>+ Yangi tiket</button>
+      </div>
+    </section>
+    <div className="kartalar">
+      {karta('Ochiq tiketlar', ochiq.length, `${ochiq.filter(t => t.holat === 'yangi').length} tasi yangi`, 'tiketlar', 'binafsha', 'tiketlar')}
+      {karta('Shu oy tushum', pul(tushum), oldingi ? `O'tgan oyga nisbatan ${tushum >= oldingi ? '+' : ''}${Math.round((tushum - oldingi) / oldingi * 100)}%` : "O'tgan oyda tushum yo'q", 'tolovlar', 'yashil', 'tolovlar')}
+      {karta('Shu oy sof foyda', pul(foyda), 'Tushum − xarajat', 'umumiy', 'kok', 'umumiy')}
+      {karta(qarz >= 0 ? 'Mijozlar qarzi' : "Oldindan to'langan", pul(Math.abs(qarz)), 'Barcha yillar bo\'yicha', 'xaridorlar', 'sariq', 'hisobot')}
+    </div>
+    <div className="grafiklar">
+      <div className="karta"><h3>Hisoblangan va olingan, {yil}</h3><Grafik oylar={oylar} /></div>
+      <div className="karta"><h3>Tiketlar guruh bo'yicha</h3><Halqa d={d} /></div>
+    </div>
+    <h3>So'nggi ochiq tiketlar</h3>
+    <Chiz bosh={['№', 'Guruh', 'Korxona', 'Holat']} qatorlar={ochiq.slice(0, 5).map(t => [t.id, GURUH[t.guruh], d.xaridorlar.find(x => x.id === t.xaridor_id)?.nomi, <span key="h" className={`holat h-${t.holat}`}>{HOLAT[t.holat]}</span>])} />
+  </>
+}
+
+function Grafik({ oylar }) {
+  const max = Math.max(1, ...oylar.flatMap(o => [o.h, o.t]))
+  const x = i => 20 + i * 660 / 11, y = v => 200 - v / max * 180
+  const chiziq = k => oylar.map((o, i) => `${x(i)},${y(o[k])}`).join(' ')
+  return <>
+    <div className="izohlar"><span><i style={{ background: 'var(--asos)' }} />Hisoblangan</span><span><i style={{ background: 'var(--yashil)' }} />Olingan</span><small>Eng yuqori: {pul(max === 1 ? 0 : max)}</small></div>
+    <svg viewBox="0 0 700 225" className="grafik" role="img" aria-label="Oylar bo'yicha hisoblangan va olingan summa">
+      {[20, 80, 140, 200].map(v => <line key={v} x1="20" x2="680" y1={v} y2={v} className="tor" />)}
+      <polygon points={`20,200 ${chiziq('h')} 680,200`} fill="var(--asos)" opacity=".1" />
+      <polyline points={chiziq('h')} fill="none" stroke="var(--asos)" strokeWidth="3" />
+      <polyline points={chiziq('t')} fill="none" stroke="var(--yashil)" strokeWidth="2.500" strokeDasharray="6 5" />
+      {oylar.map((o, i) => <g key={o.nom}><circle cx={x(i)} cy={y(o.h)} r="3.500" fill="var(--asos)"><title>{o.nom}: hisoblangan {pul(o.h)}, olingan {pul(o.t)}</title></circle><text x={x(i)} y="220">{o.nom}</text></g>)}
+    </svg>
+  </>
+}
+
+function Halqa({ d }) {
+  const ranglar = ['#4f46e5', '#8b5cf6', '#10b981', '#f59e0b']
+  const soni = Object.entries(GURUH).map(([g, nom], i) => ({ nom, n: d.tiketlar.filter(t => t.guruh === g).length, rang: ranglar[i] }))
+  const jami = yig(soni, s => s.n)
+  let bosh = 0
+  const bolak = soni.map(s => { const a = bosh; bosh += jami ? s.n / jami * 100 : 0; return `${s.rang} ${a}% ${bosh}%` })
+  return <>
+    <div className="halqa" style={{ background: jami ? `conic-gradient(${bolak.join(',')})` : 'var(--chiziq)' }}><div><small>Jami</small><b>{jami}</b></div></div>
+    <ul>{soni.map(s => <li key={s.nom}><i style={{ background: s.rang }} />{s.nom}<b>{s.n}</b></li>)}</ul>
   </>
 }
 
@@ -162,11 +329,12 @@ function Royxat({ jadval, d, admin, ruxsat, bajar }) {
 }
 
 function Tiketlar(ctx) {
-  const { d, bajar } = ctx
-  const [forma, setForma] = useState(false)
+  const { d, soz, forma, setForma } = ctx
+  const q = soz.trim().toLowerCase()
+  const mos = t => !q || [t.id, d.xaridorlar.find(x => x.id === t.xaridor_id)?.nomi, t.lot_raqami, t.kontrakt, t.xizmat_turi, GURUH[t.guruh]].some(v => String(v ?? '').toLowerCase().includes(q))
   const [ochiq, setOchiq] = useState(null)
-  const ochiqlar = d.tiketlar.filter(t => !YOPIQ.includes(t.holat)).sort((a, b) => b.id - a.id)
-  const yopilgan = d.tiketlar.filter(t => YOPIQ.includes(t.holat)).sort((a, b) => b.yopilgan.localeCompare(a.yopilgan))
+  const ochiqlar = d.tiketlar.filter(t => !YOPIQ.includes(t.holat) && mos(t)).sort((a, b) => b.id - a.id)
+  const yopilgan = d.tiketlar.filter(t => YOPIQ.includes(t.holat) && mos(t)).sort((a, b) => b.yopilgan.localeCompare(a.yopilgan))
   const jadval = (nom, qatorlar) => <>
     <h3>{nom} ({qatorlar.length})</h3>
     <div className="w"><table>
@@ -181,7 +349,7 @@ function Tiketlar(ctx) {
     </table></div>
   </>
   return <>
-    <div className="qator"><button onClick={() => setForma(!forma)}>{forma ? 'Yopish' : '+ Yangi tiket'}</button></div>
+    <div className="qator"><button className="asosiy" onClick={() => setForma(!forma)}>{forma ? 'Yopish' : '+ Yangi tiket'}</button></div>
     {forma && <YangiTiket {...ctx} tayyor={() => setForma(false)} />}
     {jadval('Ochiq tiketlar', ochiqlar)}
     {jadval('Bajarilgan ishlar', yopilgan)}
