@@ -54,7 +54,13 @@ function Login() {
 }
 
 // Paroldan keyin Google Authenticator kodi
+// Hozircha o'chirilgan. Yoqish: true qiling va bazada 02_ikki_bosqich.sql ni ishga tushiring.
+const IKKI_BOSQICH = false
 function IkkiBosqich({ children }) {
+  return IKKI_BOSQICH ? <KodSorash>{children}</KodSorash> : children
+}
+
+function KodSorash({ children }) {
   const [holat, setHolat] = useState(null) // { ok } yoki { factorId, qr, secret }
   const [xato, setXato] = useState('')
   useEffect(() => {
