@@ -66,3 +66,7 @@ body>form{background:var(--karta);border:1px solid var(--chiziq);border-radius:1
  label,label input,label select{width:100%}.sarlavha{padding:18px}h1{font-size:22px}
 }
 @media(prefers-reduced-motion:reduce){aside{transition:none}}
+button:disabled{opacity:.5;cursor:not-allowed}
+.signal{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.signal button{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;text-align:left;background:#fde5e3;border-color:#f3a6a0;color:#8f1d14;font-weight:500}
+.signal strong{margin-left:auto}
