@@ -463,6 +463,10 @@ function Batafsil({ t, d, uid, admin, ruxsat, bajar }) {
   const nomBor = nom.trim() !== ''
   const nomMaydoni = <label>Xizmat nomi<input value={nom} onChange={e => setNom(e.target.value)} /></label>
   const oxirgigaOtish = i === yol.length - 2
+  const [amal, setAmal] = useState(null) // tasdiqlanayotgan natija
+  const [tahrir, setTahrir] = useState(false)
+  const toliq = Boolean(t.xizmat_turi && bitim(t) && (t.guruh !== 'davlat' || t.tugash_vaqti))
+  const yutqazish = t.guruh === 'boshqa' ? 'bajarilmadi' : 'yutqizgan'
   const vaqtKerak = t.guruh === 'davlat' && yol[i + 1] === 'oyinda'
   const vaqtMaydoni = <label>O'yin tugash vaqti (sana va soat)<input type="datetime-local" value={tugash} onChange={e => setTugash(e.target.value)} /></label>
   const maydon = [['Xarid turi', t.xarid_turi], [t.guruh === 'spot' ? 'Tashkilot' : 'Buyurtmachi', d.buyurtmachilar.find(x => x.id === t.buyurtmachi_id)?.nomi],
@@ -478,22 +482,32 @@ function Batafsil({ t, d, uid, admin, ruxsat, bajar }) {
     </>}
     {admin && t.holat === 'yutgan' && haq?.summa == null && <form onSubmit={e => { e.preventDefault(); bajar(db.from('tiket_haqi').upsert({ tiket_id: t.id, summa: new FormData(e.target).get('haq') })) }}>
       <input name="haq" type="number" step="any" required placeholder="Xizmat haqi summasi" /><button>Haqni saqlash</button></form>}
-    {!YOPIQ.includes(t.holat) && <div className="qator" style={{ marginTop: 8 }}>
-      {t.holat === 'yangi' ? <button onClick={() => bajar(db.rpc('tiket_qabul', { p_id: t.id }))}>Qabul qilish</button>
-        : !(admin || meniki) ? <span>Boshqa ishchida (band)</span>
-        : !oxirgi ? <>{oxirgigaOtish && nomMaydoni}{vaqtKerak && vaqtMaydoni}<button disabled={(vaqtKerak && !tugash) || (oxirgigaOtish && !nomBor)} onClick={async () => { if (!oxirgigaOtish || await malumot()) otkaz(yol[i + 1]) }}>{HOLAT[yol[i + 1]]} →</button></>
-        : <>
-          {nomMaydoni}
-          <label>Bitim summasi<input type="number" min="1" step="any" value={bitimSumma} onChange={e => setBitimSumma(e.target.value)} /></label>
-          <button disabled={!nomBor} onClick={malumot}>Saqlash</button>
-          {t.guruh === 'davlat' && <>{vaqtMaydoni}<button disabled={!tugash} onClick={() => bajar(db.rpc('tiket_vaqt', { p_id: t.id, p_tugash: toshkent(tugash) }))}>Vaqtni saqlash</button></>}
-          <input type="number" placeholder="Yakuniy bitim summasi" value={summa} onChange={e => setSumma(e.target.value)} />
-          {tugamagan && <span>Natija o'yin tugagandan keyin kiritiladi.</span>}
-          <button disabled={tugamagan} onClick={() => otkaz('yutgan')}>Yutgan</button>
-          <input placeholder="Sabab" value={sabab} onChange={e => setSabab(e.target.value)} />
-          <button disabled={tugamagan} onClick={() => otkaz(t.guruh === 'boshqa' ? 'bajarilmadi' : 'yutqizgan')}>{t.guruh === 'boshqa' ? 'Bajarilmadi' : 'Yutqizgan'}</button>
-        </>}
-      {admin && <><input placeholder="Bekor qilish sababi" value={sabab} onChange={e => setSabab(e.target.value)} /><button onClick={() => otkaz('bekor')}>Bekor bo'ldi</button></>}
+    {!YOPIQ.includes(t.holat) && <div style={{ marginTop: 8 }}>
+      {t.holat !== 'yangi' && (admin || meniki) && oxirgi && (!toliq || tahrir) && <div className="qator">
+        {nomMaydoni}
+        <label>Bitim summasi<input type="number" min="1" step="any" value={bitimSumma} onChange={e => setBitimSumma(e.target.value)} /></label>
+        <button disabled={!nomBor} onClick={async () => { if (await malumot()) setTahrir(false) }}>Saqlash</button>
+        {t.guruh === 'davlat' && <>{vaqtMaydoni}<button disabled={!tugash} onClick={async () => { if (await bajar(db.rpc('tiket_vaqt', { p_id: t.id, p_tugash: toshkent(tugash) }))) setTahrir(false) }}>Vaqtni saqlash</button></>}
+        {tahrir && <button onClick={() => setTahrir(false)}>Yopish</button>}
+      </div>}
+      {amal ? <div className="qator">
+        {amal === 'yutgan'
+          ? <label>Yakuniy bitim summasi<input type="number" min="1" step="any" value={summa} onChange={e => setSumma(e.target.value)} /></label>
+          : <label>Sababi<input value={sabab} onChange={e => setSabab(e.target.value)} autoFocus /></label>}
+        <button className="asosiy" disabled={amal === 'yutgan' ? !(Number(summa) > 0) : !sabab.trim()} onClick={() => otkaz(amal)}>"{HOLAT[amal]}" ni tasdiqlash</button>
+        <button onClick={() => setAmal(null)}>Ortga</button>
+      </div> : <div className="qator">
+        {t.holat === 'yangi' ? <button onClick={() => bajar(db.rpc('tiket_qabul', { p_id: t.id }))}>Qabul qilish</button>
+          : !(admin || meniki) ? <span>Boshqa ishchida (band)</span>
+          : !oxirgi ? <>{oxirgigaOtish && nomMaydoni}{vaqtKerak && vaqtMaydoni}<button disabled={(vaqtKerak && !tugash) || (oxirgigaOtish && !nomBor)} onClick={async () => { if (!oxirgigaOtish || await malumot()) otkaz(yol[i + 1]) }}>{HOLAT[yol[i + 1]]} →</button></>
+          : <>
+            <button disabled={tugamagan} onClick={() => setAmal('yutgan')}>Yutgan</button>
+            <button disabled={tugamagan} onClick={() => setAmal(yutqazish)}>{HOLAT[yutqazish]}</button>
+          </>}
+        {admin && <button onClick={() => setAmal('bekor')}>Bekor bo'ldi</button>}
+        {oxirgi && (admin || meniki) && toliq && !tahrir && <button className="havola" onClick={() => setTahrir(true)}>O'zgartirish</button>}
+        {oxirgi && (admin || meniki) && tugamagan && <small>Yutgan/{HOLAT[yutqazish]} o'yin tugagandan keyin faollashadi.</small>}
+      </div>}
     </div>}
   </>
 }
