@@ -134,7 +134,7 @@ function App({ uid }) {
   const ctx = { d, uid, admin, ruxsat, bajar, setXato }
 
   const joriy = tab ?? (admin ? 'bosh' : 'tiketlar')
-  const eslatmalar = d.tiketlar.filter(t => eslatma(t)).length
+  const eslatmalar = d.tiketlar.filter(t => eslatma(t) || narxsiz(t)).length
   const nom = b => ({ bosh: 'Bosh sahifa', tiketlar: 'Tiketlar', umumiy: 'Umumiy hisob', hisobot: 'Mijoz hisoboti', foydalanuvchilar: 'Foydalanuvchilar' })[b] ?? JADVAL[b].nom
   const tanla = b => { setTab(b); setXato(''); setMenyu(false); window.scrollTo(0, 0) }
   const hamma = ['bosh', ...bolimlar]
@@ -232,7 +232,7 @@ function Bosh({ d, tanla, ochForma }) {
       <div className="karta"><h3>Tiketlar guruh bo'yicha</h3><Halqa d={d} /></div>
     </div>
     <h3>So'nggi ochiq tiketlar</h3>
-    <Chiz bosh={['№', 'Guruh', 'Korxona', 'Holat']} qatorlar={ochiq.slice(0, 5).map(t => [t.id, GURUH[t.guruh], d.xaridorlar.find(x => x.id === t.xaridor_id)?.nomi, <span key="h" className={`holat h-${t.holat}`}>{HOLAT[t.holat]}</span>])} />
+    <Chiz bosh={['№', 'Guruh', 'Korxona', 'Xizmat nomi', 'Bitim summasi', 'Holat']} qatorlar={ochiq.slice(0, 5).map(t => [t.id, GURUH[t.guruh], d.xaridorlar.find(x => x.id === t.xaridor_id)?.nomi, xizmatNomi(t), pul(bitim(t)), <span key="h" className={`holat h-${t.holat}`}>{HOLAT[t.holat]}</span>])} />
   </>
 }
 
@@ -340,13 +340,13 @@ function Tiketlar(ctx) {
   const jadval = (nom, qatorlar) => <>
     <h3>{nom} ({qatorlar.length})</h3>
     <div className="w"><table>
-      <thead><tr><th /><th>№</th><th>Sana</th><th>Guruh</th><th>Korxona</th><th>Holat</th></tr></thead>
+      <thead><tr><th /><th>№</th><th>Sana</th><th>Guruh</th><th>Korxona</th><th>Xizmat nomi</th><th>Bitim summasi</th><th>Holat</th></tr></thead>
       <tbody>{qatorlar.map(t => <Fragment key={t.id}>
         <tr onClick={() => setOchiq(ochiq === t.id ? null : t.id)} style={{ cursor: 'pointer' }}>
           <td>{ochiq === t.id ? '▾' : '▸'}</td><td>{t.id}</td><td>{vaqt(t.yaratilgan)}</td><td>{GURUH[t.guruh]}</td>
-          <td>{d.xaridorlar.find(x => x.id === t.xaridor_id)?.nomi}</td><td><span className={`holat h-${t.holat}`}>{HOLAT[t.holat]}</span> <span className="xato">{holatIzohi(t)}</span></td>
+          <td>{d.xaridorlar.find(x => x.id === t.xaridor_id)?.nomi}</td><td className="nom">{xizmatNomi(t)}</td><td>{pul(bitim(t))}</td><td><span className={`holat h-${t.holat}`}>{HOLAT[t.holat]}</span> <span className="xato">{holatIzohi(t)}</span></td>
         </tr>
-        {ochiq === t.id && <tr><td colSpan="6" className="batafsil"><Batafsil t={t} {...ctx} /></td></tr>}
+        {ochiq === t.id && <tr><td colSpan="8" className="batafsil"><Batafsil t={t} {...ctx} /></td></tr>}
       </Fragment>)}</tbody>
     </table></div>
   </>
@@ -361,16 +361,19 @@ function Tiketlar(ctx) {
 
 // Davlat xaridi: o'yin tugashiga 30 daqiqa yoki kam qolgan (yoki natija kiritilmagan)
 const shoshilinch = t => t.guruh === 'davlat' && t.holat === 'oyinda' && t.tugash_vaqti && new Date(t.tugash_vaqti) - Date.now() <= 30 * 6e4
+const narxsiz = t => t.holat === 'oyinda' && !bitim(t)
+// Tepadagi qizil ogohlantirish: vaqti oz qolgan yoki o'yin kuni kelgan, lekin narxi yo'q
+const signalmi = t => shoshilinch(t) || (narxsiz(t) && t.guruh !== 'davlat' && tugashi(t) - Date.now() <= 864e5)
 // Kiritilgan vaqt har doim Toshkent vaqti
 const toshkent = v => v ? `${v}:00+05:00` : null
 
 function Ogohlantirish({ d, och }) {
   const [, setHozir] = useState(0)
   useEffect(() => { const i = setInterval(() => setHozir(Date.now()), 15000); return () => clearInterval(i) }, [])
-  const royxat = d.tiketlar.filter(shoshilinch).sort((a, b) => a.tugash_vaqti.localeCompare(b.tugash_vaqti))
-  const kalit = royxat.map(t => `${t.id}:${t.tugash_vaqti}`).join()
+  const royxat = d.tiketlar.filter(signalmi).sort((a, b) => tugashi(a) - tugashi(b))
+  const kalit = royxat.map(t => `${t.id}:${tugashi(t)}`).join()
   useEffect(() => {
-    document.title = royxat.length ? `⚠ (${royxat.length}) O'yin tugayapti` : 'Hisob-kitob'
+    document.title = royxat.length ? `⚠ (${royxat.length}) O'yin eslatmasi` : 'Hisob-kitob'
     if (!kalit) return
     try { // qisqa signal; brauzer ruxsat bermasa jim qoladi
       const a = new AudioContext(), o = a.createOscillator()
@@ -381,14 +384,17 @@ function Ogohlantirish({ d, och }) {
   return <div className="signal" role="alert">
     {royxat.map(t => <button key={t.id} onClick={och}>
       <b>{d.xaridorlar.find(x => x.id === t.xaridor_id)?.nomi}</b>
-      <span>№{t.id}, {t.xarid_turi}{t.xizmat_turi ? `, ${t.xizmat_turi}` : ''}. Tugash: {vaqt(t.tugash_vaqti)}</span>
-      <strong>{eslatma(t)}</strong>
+      <span>№{t.id}, {[t.xarid_turi, t.xizmat_turi, bitim(t) && `${pul(bitim(t))} so'm`].filter(Boolean).join(', ')}. {t.guruh === 'davlat' ? `Tugash: ${vaqt(t.tugash_vaqti)}` : ''}</span>
+      <strong>{[eslatma(t), narxsiz(t) && "⚠ Narx kiritilmagan"].filter(Boolean).join(' · ')}</strong>
     </button>)}
   </div>
 }
 
 // Jadvalda holatdan keyin: davlat xaridida tugash vaqti doim ko'rinadi
 function holatIzohi(t) {
+  return [vaqtIzohi(t), narxsiz(t) && '⚠ Narx kiritilmagan'].filter(Boolean).join(' · ')
+}
+function vaqtIzohi(t) {
   if (t.guruh !== 'davlat' || t.holat !== 'oyinda' || !t.tugash_vaqti) return eslatma(t)
   const qoldi = shoshilinch(t) ? ` (${eslatma(t).replace('⚠ ', '')})` : ''
   return `⚠ Tugash: ${vaqt(t.tugash_vaqti)}${qoldi}`
@@ -429,17 +435,20 @@ function YangiTiket({ d, uid, admin, bajar, tayyor }) {
     <label>Guruh<select value={g} onChange={e => setG(e.target.value)}>{guruhlar.map(x => <option key={x} value={x}>{GURUH[x]}</option>)}</select></label>
     {korxona('p_xaridor', 'Korxona (xaridor)', d.xaridorlar, true)}
     <label>Xarid turi<select name="p_xarid_turi">{XARID[g].map(x => <option key={x}>{x}</option>)}</select></label>
-    {g === 'davlat' && <>{korxona('p_buyurtmachi', 'Buyurtmachi (ixtiyoriy)', d.buyurtmachilar, false)}{matn('p_xizmat', 'Xizmat turi')}{matn('p_izoh', 'Izoh', false)}</>}
-    {g === 'spot' && <>{korxona('p_buyurtmachi', "Qaysi tashkilotdan o'ynaladi", d.buyurtmachilar, true)}{matn('p_kontrakt', 'Kontrakt raqami')}{matn('p_hajm', 'Hajmi')}</>}
-    {g === 'eauksion' && <>{matn('p_lot', 'Lot raqami')}{matn('p_oyin', "O'yin sanasi", true, 'date')}
+    {g === 'davlat' && <>{korxona('p_buyurtmachi', 'Buyurtmachi (ixtiyoriy)', d.buyurtmachilar, false)}{matn('p_xizmat', 'Xizmat nomi')}{matn('p_izoh', 'Izoh', false)}</>}
+    {g === 'spot' && <>{matn('p_xizmat', 'Xizmat nomi')}{korxona('p_buyurtmachi', "Qaysi tashkilotdan o'ynaladi", d.buyurtmachilar, true)}{matn('p_kontrakt', 'Kontrakt raqami')}{matn('p_hajm', 'Hajmi')}</>}
+    {g === 'eauksion' && <>{matn('p_xizmat', 'Xizmat nomi')}{matn('p_lot', 'Lot raqami')}{matn('p_oyin', "O'yin sanasi", true, 'date')}
       <label>O'yin uslugasi, so'm (ixtiyoriy)<input name="p_usluga" type="number" min="1" step="any" placeholder="Bo'sh bo'lsa mijoz stavkasi" /></label></>}
-    {g === 'boshqa' && <>{matn('p_xizmat', 'Xizmat turi')}{matn('p_izoh', 'Izoh', false)}</>}
+    {g === 'boshqa' && <>{matn('p_xizmat', 'Xizmat nomi')}{matn('p_izoh', 'Izoh', false)}</>}
     <button>Tiket ochish</button>
   </form>
 }
 
 function Batafsil({ t, d, uid, admin, ruxsat, bajar }) {
-  const [summa, setSumma] = useState('')
+  const [kiritilgan, setSumma] = useState(null)
+  const summa = kiritilgan ?? t.lot_summa ?? ''
+  const [nom, setNom] = useState(t.xizmat_turi ?? '')
+  const [bitimSumma, setBitimSumma] = useState(t.lot_summa ?? '')
   const [sabab, setSabab] = useState('')
   const [tugash, setTugash] = useState('')
   const ism = id => d.profiles.find(p => p.id === id)?.ism
@@ -447,12 +456,19 @@ function Batafsil({ t, d, uid, admin, ruxsat, bajar }) {
   const haq = d.tiket_haqi.find(h => h.tiket_id === t.id)
   const yol = YOL[t.guruh], i = yol.indexOf(t.holat), oxirgi = i === yol.length - 1
   const otkaz = p_holat => bajar(db.rpc('tiket_otkaz', { p_id: t.id, p_holat, p_summa: summa || null, p_sabab: sabab || null, ...(p_holat === 'oyinda' && t.guruh === 'davlat' ? { p_tugash: toshkent(tugash) } : {}) }))
+  const malumot = () => bajar(db.rpc('tiket_malumot', { p_id: t.id, p_xizmat: nom, p_summa: bitimSumma || null }))
+  // natija faqat o'yin tugagach kiritiladi (davlat - tugash vaqti, e-auksion - o'yin kuni)
+  const tugamagan = (t.guruh === 'davlat' && t.tugash_vaqti && Date.parse(t.tugash_vaqti) > Date.now())
+    || (t.guruh === 'eauksion' && t.oyin_sanasi > kuni(Date.now()))
+  const nomBor = nom.trim() !== ''
+  const nomMaydoni = <label>Xizmat nomi<input value={nom} onChange={e => setNom(e.target.value)} /></label>
+  const oxirgigaOtish = i === yol.length - 2
   const vaqtKerak = t.guruh === 'davlat' && yol[i + 1] === 'oyinda'
   const vaqtMaydoni = <label>O'yin tugash vaqti (sana va soat)<input type="datetime-local" value={tugash} onChange={e => setTugash(e.target.value)} /></label>
   const maydon = [['Xarid turi', t.xarid_turi], [t.guruh === 'spot' ? 'Tashkilot' : 'Buyurtmachi', d.buyurtmachilar.find(x => x.id === t.buyurtmachi_id)?.nomi],
-    ['Xizmat turi', t.xizmat_turi], ['Kontrakt', t.kontrakt], ['Hajmi', t.hajm], ['Lot raqami', t.lot_raqami], ["O'yin sanasi", t.oyin_sanasi], ['Izoh', t.izoh],
+    ['Xizmat nomi', t.xizmat_turi], ['Kontrakt', t.kontrakt], ['Hajmi', t.hajm], ['Lot raqami', t.lot_raqami], ["O'yin sanasi", t.oyin_sanasi], ['Izoh', t.izoh],
     ["O'yin tugash vaqti", t.tugash_vaqti && vaqt(t.tugash_vaqti)], ["O'yin uslugasi", t.usluga && pul(t.usluga)],
-    ['Yakuniy summa', t.yakuniy_summa && pul(t.yakuniy_summa)], ['Sabab', t.sabab]]
+    ['Bitim summasi', bitim(t) && pul(bitim(t))], ['Sabab', t.sabab]]
   return <>
     {maydon.filter(m => m[1]).map(([n, v]) => <div key={n}><b>{n}:</b> {v}</div>)}
     {t.holat === 'yutgan' && ruxsat('stavkalar', 'korish') && <div><b>Xizmat haqi:</b> {haq?.summa != null ? pul(haq.summa) : <span className="xato">stavka kiritilmagan</span>}</div>}
@@ -465,13 +481,17 @@ function Batafsil({ t, d, uid, admin, ruxsat, bajar }) {
     {!YOPIQ.includes(t.holat) && <div className="qator" style={{ marginTop: 8 }}>
       {t.holat === 'yangi' ? <button onClick={() => bajar(db.rpc('tiket_qabul', { p_id: t.id }))}>Qabul qilish</button>
         : !(admin || meniki) ? <span>Boshqa ishchida (band)</span>
-        : !oxirgi ? <>{vaqtKerak && vaqtMaydoni}<button disabled={vaqtKerak && !tugash} onClick={() => otkaz(yol[i + 1])}>{HOLAT[yol[i + 1]]} →</button></>
+        : !oxirgi ? <>{oxirgigaOtish && nomMaydoni}{vaqtKerak && vaqtMaydoni}<button disabled={(vaqtKerak && !tugash) || (oxirgigaOtish && !nomBor)} onClick={async () => { if (!oxirgigaOtish || await malumot()) otkaz(yol[i + 1]) }}>{HOLAT[yol[i + 1]]} →</button></>
         : <>
+          {nomMaydoni}
+          <label>Bitim summasi<input type="number" min="1" step="any" value={bitimSumma} onChange={e => setBitimSumma(e.target.value)} /></label>
+          <button disabled={!nomBor} onClick={malumot}>Saqlash</button>
           {t.guruh === 'davlat' && <>{vaqtMaydoni}<button disabled={!tugash} onClick={() => bajar(db.rpc('tiket_vaqt', { p_id: t.id, p_tugash: toshkent(tugash) }))}>Vaqtni saqlash</button></>}
-          <input type="number" placeholder="Yakuniy summa" value={summa} onChange={e => setSumma(e.target.value)} />
-          <button onClick={() => otkaz('yutgan')}>Yutgan</button>
+          <input type="number" placeholder="Yakuniy bitim summasi" value={summa} onChange={e => setSumma(e.target.value)} />
+          {tugamagan && <span>Natija o'yin tugagandan keyin kiritiladi.</span>}
+          <button disabled={tugamagan} onClick={() => otkaz('yutgan')}>Yutgan</button>
           <input placeholder="Sabab" value={sabab} onChange={e => setSabab(e.target.value)} />
-          <button onClick={() => otkaz(t.guruh === 'boshqa' ? 'bajarilmadi' : 'yutqizgan')}>{t.guruh === 'boshqa' ? 'Bajarilmadi' : 'Yutqizgan'}</button>
+          <button disabled={tugamagan} onClick={() => otkaz(t.guruh === 'boshqa' ? 'bajarilmadi' : 'yutqizgan')}>{t.guruh === 'boshqa' ? 'Bajarilmadi' : 'Yutqizgan'}</button>
         </>}
       {admin && <><input placeholder="Bekor qilish sababi" value={sabab} onChange={e => setSabab(e.target.value)} /><button onClick={() => otkaz('bekor')}>Bekor bo'ldi</button></>}
     </div>}
@@ -507,6 +527,8 @@ function Odamlar({ d, uid, bajar }) {
 const OY = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr']
 const yig = (a, f) => a.reduce((s, x) => s + Number(f(x) || 0), 0)
 const kuni = v => v ? new Date(v).toLocaleDateString('sv', { timeZone: 'Asia/Tashkent' }) : ''
+const xizmatNomi = t => t.xizmat_turi || [t.xarid_turi, t.lot_raqami && `lot ${t.lot_raqami}`, t.kontrakt && `kontrakt ${t.kontrakt}`, t.hajm].filter(Boolean).join(', ')
+const bitim = t => t.yakuniy_summa ?? t.lot_summa
 // Yutilgan tiketlar: sana, xaridor, haq
 const ishlar = d => d.tiketlar.filter(t => t.holat === 'yutgan').map(t => ({ ...t, sana: kuni(t.yopilgan), haq: d.tiket_haqi.find(h => h.tiket_id === t.id)?.summa }))
 
@@ -583,15 +605,15 @@ function Hisobot({ d }) {
     const son = v => v == null || v === '' ? '' : Number(v)
     const excel = () => yuklabOl(`Hisobot ${c.nomi} ${kuni(Date.now())}`, [
       ['Mijoz', c.nomi], ['STIR', c.stir], ['Davr', f.dan || 'boshidan', f.gacha || 'bugungacha'], [],
-      ['Yutilgan ishlar'], ['Sana', 'Guruh', 'Xarid turi', 'Bitim summasi', 'Xizmat haqi'],
-      ...I.map(x => [x.sana, GURUH[x.guruh], x.xarid_turi, son(x.yakuniy_summa), son(x.haq)]), [],
+      ['Yutilgan ishlar'], ['Sana', 'Guruh', 'Xarid turi', 'Xizmat nomi', 'Bitim summasi', 'Xizmat haqi'],
+      ...I.map(x => [x.sana, GURUH[x.guruh], x.xarid_turi, xizmatNomi(x), son(x.yakuniy_summa), son(x.haq)]), [],
       ['Olingan pullar'], ['Sana', 'Summa', "To'lov usuli", 'Izoh'],
       ...P.map(x => [x.sana, son(x.summa), x.usul, x.izoh]), [],
       ['Davr boshidagi qoldiq', bosh], ['Hisoblangan', h], ['Olingan', t], ['Davr oxiridagi qoldiq', bosh + h - t],
     ])
     ichi = <>
       <div className="qator"><button onClick={excel}>Excel'ga yuklash</button></div>
-      <h3>Yutilgan ishlar</h3><Chiz bosh={['Sana', 'Guruh', 'Xarid turi', 'Bitim summasi', 'Xizmat haqi']} qatorlar={I.map(x => [x.sana, GURUH[x.guruh], x.xarid_turi, pul(x.yakuniy_summa), pul(x.haq)])} />
+      <h3>Yutilgan ishlar</h3><Chiz bosh={['Sana', 'Guruh', 'Xarid turi', 'Xizmat nomi', 'Bitim summasi', 'Xizmat haqi']} qatorlar={I.map(x => [x.sana, GURUH[x.guruh], x.xarid_turi, xizmatNomi(x), pul(x.yakuniy_summa), pul(x.haq)])} />
       <h3>Olingan pullar</h3><Chiz bosh={['Sana', 'Summa', "To'lov usuli", 'Izoh']} qatorlar={P.map(x => [x.sana, pul(x.summa), x.usul, x.izoh])} />
       <h3>Umumiy hisob-kitob</h3><Chiz bosh={['Davr boshidagi qoldiq', 'Hisoblangan', 'Olingan', 'Davr oxiridagi qoldiq']} qatorlar={[[pul(bosh), pul(h), pul(t), pul(bosh + h - t)]]} />
     </>

@@ -49,7 +49,7 @@ ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;padding
 form,.qator{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px;align-items:end}.qator{align-items:center}
 main>form,main .qator+form{padding:18px}.batafsil form{margin:8px 0}
 .w{overflow-x:auto;margin-bottom:16px}table{border-collapse:collapse;width:100%}
-th,td{padding:13px 16px;border-bottom:1px solid var(--chiziq);text-align:left;white-space:nowrap}
+th,td{padding:13px 10px;border-bottom:1px solid var(--chiziq);text-align:left;white-space:nowrap}
 th{font-size:11px;color:var(--xira);text-transform:uppercase;letter-spacing:.06em}tbody tr:last-child td{border-bottom:0}tbody tr:hover>td{background:var(--yumshoq)}
 .batafsil,tbody tr:hover>td.batafsil{white-space:normal;background:var(--fon);line-height:1.8}
 .xato{color:#d92d20;font-weight:600}.ogoh{background:#fde5e3;color:#a8231a;border-radius:10px;padding:10px 14px}
@@ -70,3 +70,4 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .signal{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
 .signal button{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;text-align:left;background:#fde5e3;border-color:#f3a6a0;color:#8f1d14;font-weight:500}
 .signal strong{margin-left:auto}
+td.nom{white-space:normal;min-width:160px}
