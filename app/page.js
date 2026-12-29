@@ -459,7 +459,8 @@ function YangiTiket({ d, uid, admin, bajar, tayyor }) {
     {g === 'davlat' && <>{korxona('p_buyurtmachi', 'Buyurtmachi (ixtiyoriy)', d.buyurtmachilar, false)}{matn('p_xizmat', 'Xizmat nomi')}{matn('p_izoh', 'Izoh', false)}</>}
     {g === 'eauksion' && <>{matn('p_xizmat', 'Xizmat nomi')}{matn('p_lot', 'Lot raqami')}{matn('p_oyin', "O'yin sanasi", true, 'date')}
       <label>O'yin uslugasi, so'm (ixtiyoriy)<input name="p_usluga" type="number" min="1" step="any" placeholder="Bo'sh bo'lsa mijoz stavkasi" /></label></>}
-    {g === 'boshqa' && <>{matn('p_xizmat', 'Xizmat nomi')}{matn('p_izoh', 'Izoh', false)}</>}
+    {g === 'boshqa' && <>{matn('p_xizmat', 'Xizmat nomi')}{matn('p_izoh', 'Izoh', false)}
+      <label>Xizmat haqi, so'm (ixtiyoriy)<input name="p_usluga" type="number" min="1" step="any" placeholder="Bo'sh bo'lsa mijoz stavkasi" /></label></>}
     </>}
     <button>{g === 'spot' ? 'Yutilgan bitimni saqlash' : 'Tiket ochish'}</button>
   </form>
@@ -493,7 +494,7 @@ function Batafsil({ t, d, uid, admin, ruxsat, bajar }) {
   const vaqtMaydoni = <label>O'yin tugash vaqti (sana va soat)<input type="datetime-local" value={tugash} onChange={e => setTugash(e.target.value)} /></label>
   const maydon = [['Xarid turi', t.xarid_turi], [t.guruh === 'spot' ? 'Tashkilot' : 'Buyurtmachi', d.buyurtmachilar.find(x => x.id === t.buyurtmachi_id)?.nomi],
     ['Xizmat nomi', t.xizmat_turi], ['Kontrakt', t.kontrakt], ['Hajmi', t.hajm], ['Lot raqami', t.lot_raqami], ["O'yin sanasi", t.oyin_sanasi && sanaUz(t.oyin_sanasi)], ['Izoh', t.izoh],
-    ["O'yin tugash vaqti", t.tugash_vaqti && vaqt(t.tugash_vaqti)], [t.guruh === 'spot' ? "Xizmat haqi (qo'lda)" : "O'yin uslugasi", t.usluga && pul(t.usluga)],
+    ["O'yin tugash vaqti", t.tugash_vaqti && vaqt(t.tugash_vaqti)], [t.guruh === 'eauksion' ? "O'yin uslugasi" : "Xizmat haqi (qo'lda)", t.usluga && pul(t.usluga)],
     ['Bitim summasi', bitim(t) && pul(bitim(t))], ['Sabab', t.sabab]]
   return <>
     {maydon.filter(m => m[1]).map(([n, v]) => <div key={n}><b>{n}:</b> {v}</div>)}
